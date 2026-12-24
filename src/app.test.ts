@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app.js";
-import { InMemoryEmbeddingRepository } from "./embeddings/repository.js";
+import { InMemoryEmbeddingRepository, RelatedExpertise } from "./embeddings/repository.js";
 import { FakeEmbeddingProvider } from "./embeddings/provider.js";
 
 describe("GET /healthz", () => {
@@ -130,6 +130,42 @@ describe("POST /match/suggest-expertise", () => {
     expect(suggestions.map((s: any) => s.expertiseLevelId)).toEqual(["dsa-node", "algo-node", "anatomy-node"]);
     expect(suggestions[0].similarity).toBeGreaterThanOrEqual(suggestions[1].similarity);
     expect(suggestions[1].similarity).toBeGreaterThanOrEqual(suggestions[2].similarity);
+  });
+
+  it("lets the reranker choose among the embedding candidates", async () => {
+    const repo = new InMemoryEmbeddingRepository();
+    await repo.upsert("physics", "type", "Physics", [1, 0]);
+    await repo.upsert("maths", "type", "Maths", [0.8, 0.6]);
+    const rerank = vi.fn(async (_q: string, candidates: RelatedExpertise[]) => [candidates[1]]);
+    const app = buildApp(repo, new FakeEmbeddingProvider(), undefined, { rerank });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/match/suggest-expertise",
+      payload: { title: "integrate x e^x", description: "class 12", limit: 2 },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().suggestions.map((s: any) => s.expertiseLevelId)).toEqual(["maths"]);
+    expect(rerank).toHaveBeenCalledWith("Title: integrate x e^x\nDetails: class 12", expect.any(Array), 2);
+  });
+
+  it("falls back to embedding order when the reranker fails", async () => {
+    const repo = new InMemoryEmbeddingRepository();
+    await repo.upsert("a", "type", "A", [1, 0]);
+    await repo.upsert("b", "type", "B", [0.9, 0.1]);
+    await repo.upsert("c", "type", "C", [0.5, 0.5]);
+    const rerank = vi.fn().mockRejectedValue(new Error("llm down"));
+    const app = buildApp(repo, new FakeEmbeddingProvider(), undefined, { rerank });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/match/suggest-expertise",
+      payload: { title: "topic", limit: 2 },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().suggestions).toHaveLength(2);
   });
 
   it("respects a custom limit", async () => {
