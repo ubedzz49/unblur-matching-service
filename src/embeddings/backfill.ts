@@ -60,6 +60,13 @@ async function main() {
     await sleep(DELAY_MS);
   }
 
+  // a level that user-service deleted or merged away must stop showing up in suggestions.
+  // Guard against an empty read (wrong database, say) wiping every embedding.
+  if (rows.length > 0) {
+    const removed = await repository.deleteAllExcept(rows.map((r) => r.level_id));
+    if (removed > 0) logger.info({ removed }, "removed embeddings for levels that no longer exist");
+  }
+
   logger.info({ done }, "backfill complete");
   await readPool.end();
   await writePool.end();
