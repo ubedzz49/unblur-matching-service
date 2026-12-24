@@ -18,6 +18,14 @@ export class PostgresEmbeddingRepository implements EmbeddingRepository {
     );
   }
 
+  async deleteAllExcept(keepLevelIds: string[]): Promise<number> {
+    const result = await this.pool.query(
+      `DELETE FROM expertise_embeddings WHERE NOT (expertise_level_id = ANY($1::uuid[]))`,
+      [keepLevelIds],
+    );
+    return result.rowCount ?? 0;
+  }
+
   async findRelated(expertiseLevelId: string, limit: number): Promise<RelatedExpertise[]> {
     const result = await this.pool.query<{
       expertise_level_id: string;
