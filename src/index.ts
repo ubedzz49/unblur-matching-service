@@ -4,6 +4,7 @@ import { runMigrations } from "./db/migrate.js";
 import { PostgresEmbeddingRepository } from "./embeddings/postgres-repository.js";
 import { OpenAICompatibleEmbeddingProvider } from "./embeddings/openai-compatible-provider.js";
 import { logger } from "./logger.js";
+import { OpenAICompatibleReranker, rerankConfigFromEnv } from "./rerank/llm-reranker.js";
 
 const port = Number(process.env.PORT ?? 3001);
 
@@ -14,6 +15,7 @@ if (!process.env.INTERNAL_SERVICE_TOKEN) {
   process.exit(1);
 }
 
+const rerankConfig = rerankConfigFromEnv();
 const dbPool = buildDbPool();
 
 runMigrations(dbPool)
@@ -22,6 +24,7 @@ runMigrations(dbPool)
       new PostgresEmbeddingRepository(dbPool),
       new OpenAICompatibleEmbeddingProvider(),
       process.env.INTERNAL_SERVICE_TOKEN,
+      rerankConfig ? new OpenAICompatibleReranker(rerankConfig) : null,
     );
     return app.listen({ port, host: "0.0.0.0" }).then(() => app.log.info({ port }, "matching-service listening"));
   })

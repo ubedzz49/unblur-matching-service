@@ -2,6 +2,7 @@ import Fastify, { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyReque
 import { logger } from "./logger.js";
 import { EmbeddingRepository, InMemoryEmbeddingRepository } from "./embeddings/repository.js";
 import { EmbeddingProvider, FakeEmbeddingProvider } from "./embeddings/provider.js";
+import { Reranker } from "./rerank/llm-reranker.js";
 
 interface RelatedExpertiseQuery {
   levelId?: string;
@@ -25,11 +26,14 @@ const MAX_LIMIT = 20;
 
 const SUGGEST_DEFAULT_LIMIT = 8;
 const SUGGEST_MAX_LIMIT = 20;
+// how many embedding matches the reranker gets to choose from
+const RERANK_CANDIDATES = 20;
 
 export function buildApp(
   embeddingRepository: EmbeddingRepository = new InMemoryEmbeddingRepository(),
   embeddingProvider: EmbeddingProvider = new FakeEmbeddingProvider(),
   internalServiceToken: string | undefined = process.env.INTERNAL_SERVICE_TOKEN,
+  reranker: Reranker | null = null,
 ): FastifyInstance {
   const app = Fastify(
     process.env.NODE_ENV === "test"
@@ -134,10 +138,24 @@ export function buildApp(
 
     const input = `${title} ${description ?? ""}`.trim();
     const embedding = await embeddingProvider.embed(input);
-    const suggestions = await embeddingRepository.findNearestByEmbedding(embedding, limit);
 
-    request.log.info({ resultCount: suggestions.length }, "suggest-expertise looked up");
-    return reply.send({ suggestions });
+    if (!reranker) {
+      const suggestions = await embeddingRepository.findNearestByEmbedding(embedding, limit);
+      request.log.info({ resultCount: suggestions.length }, "suggest-expertise looked up");
+      return reply.send({ suggestions });
+    }
+
+    const candidates = await embeddingRepository.findNearestByEmbedding(embedding, Math.max(limit, RERANK_CANDIDATES));
+    const question = description ? `Title: ${title}\nDetails: ${description}` : `Title: ${title}`;
+    try {
+      const suggestions = await reranker.rerank(question, candidates, limit);
+      request.log.info({ resultCount: suggestions.length, reranked: true }, "suggest-expertise looked up");
+      return reply.send({ suggestions });
+    } catch (err) {
+      // the reranker only improves order, so a failure degrades to plain embedding matches
+      request.log.warn({ err }, "suggest-expertise rerank failed, using embedding order");
+      return reply.send({ suggestions: candidates.slice(0, limit) });
+    }
   });
 
   return app;
