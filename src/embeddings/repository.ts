@@ -12,6 +12,9 @@ export interface EmbeddingRepository {
   // existing expertise_level_id -- used for matching a freshly-embedded, not-yet-persisted
   // phrase (e.g. an LLM-inferred topic) against the existing taxonomy.
   findNearestByEmbedding(embedding: number[], limit: number): Promise<RelatedExpertise[]>;
+  // Removes embeddings for every level not in keepLevelIds (levels deleted or merged away in
+  // user-service) and returns how many were removed.
+  deleteAllExcept(keepLevelIds: string[]): Promise<number>;
 }
 
 function cosineSimilarity(a: number[], b: number[]): number {
@@ -32,6 +35,18 @@ export class InMemoryEmbeddingRepository implements EmbeddingRepository {
 
   async upsert(expertiseLevelId: string, expertiseTypeId: string, label: string, embedding: number[]): Promise<void> {
     this.rows.set(expertiseLevelId, { expertiseTypeId, label, embedding });
+  }
+
+  async deleteAllExcept(keepLevelIds: string[]): Promise<number> {
+    const keep = new Set(keepLevelIds);
+    let removed = 0;
+    for (const id of [...this.rows.keys()]) {
+      if (!keep.has(id)) {
+        this.rows.delete(id);
+        removed++;
+      }
+    }
+    return removed;
   }
 
   async findRelated(expertiseLevelId: string, limit: number): Promise<RelatedExpertise[]> {

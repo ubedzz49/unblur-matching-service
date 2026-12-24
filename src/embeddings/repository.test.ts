@@ -29,4 +29,13 @@ describe("InMemoryEmbeddingRepository", () => {
     const repo = new InMemoryEmbeddingRepository();
     expect(await repo.findRelated("nonexistent", 5)).toEqual([]);
   });
+
+  it("deletes every embedding not in the keep list", async () => {
+    const repo = new InMemoryEmbeddingRepository();
+    await repo.upsert("keep", "type", "Keep", [1, 0]);
+    await repo.upsert("gone", "type", "Gone", [0, 1]);
+
+    expect(await repo.deleteAllExcept(["keep"])).toBe(1);
+    expect((await repo.findNearestByEmbedding([1, 0], 5)).map((r) => r.expertiseLevelId)).toEqual(["keep"]);
+  });
 });
