@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { buildDbPool } from "../db/pool.js";
 import { PostgresEmbeddingRepository } from "./postgres-repository.js";
-import { OpenRouterEmbeddingProvider } from "./openrouter-provider.js";
+import { OpenAICompatibleEmbeddingProvider } from "./openai-compatible-provider.js";
 import { logger } from "../logger.js";
 
 // small delay between calls -- this is a one-off/occasional job (run again whenever
@@ -35,7 +35,7 @@ async function main() {
   const writePool = buildDbPool();
   const readPool = buildUserServiceReadPool();
   const repository = new PostgresEmbeddingRepository(writePool);
-  const provider = new OpenRouterEmbeddingProvider();
+  const provider = new OpenAICompatibleEmbeddingProvider();
 
   const { rows } = await readPool.query<{
     level_id: string;

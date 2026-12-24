@@ -2,7 +2,7 @@ import { buildApp } from "./app.js";
 import { buildDbPool } from "./db/pool.js";
 import { runMigrations } from "./db/migrate.js";
 import { PostgresEmbeddingRepository } from "./embeddings/postgres-repository.js";
-import { OpenRouterEmbeddingProvider } from "./embeddings/openrouter-provider.js";
+import { OpenAICompatibleEmbeddingProvider } from "./embeddings/openai-compatible-provider.js";
 import { logger } from "./logger.js";
 
 const port = Number(process.env.PORT ?? 3001);
@@ -20,7 +20,7 @@ runMigrations(dbPool)
   .then(() => {
     const app = buildApp(
       new PostgresEmbeddingRepository(dbPool),
-      new OpenRouterEmbeddingProvider(),
+      new OpenAICompatibleEmbeddingProvider(),
       process.env.INTERNAL_SERVICE_TOKEN,
     );
     return app.listen({ port, host: "0.0.0.0" }).then(() => app.log.info({ port }, "matching-service listening"));
