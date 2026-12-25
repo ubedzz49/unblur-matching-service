@@ -4,6 +4,8 @@ import { EmbeddingRepository, InMemoryEmbeddingRepository } from "./embeddings/r
 import { EmbeddingProvider, FakeEmbeddingProvider } from "./embeddings/provider.js";
 import { Reranker } from "./rerank/llm-reranker.js";
 import { sameSubject } from "./subjects.js";
+import { ClipIndex, InMemoryClipIndex } from "./clips/repository.js";
+import { registerClipRoutes } from "./clips/routes.js";
 
 interface RelatedExpertiseQuery {
   levelId?: string;
@@ -38,6 +40,7 @@ export function buildApp(
   embeddingProvider: EmbeddingProvider = new FakeEmbeddingProvider(),
   internalServiceToken: string | undefined = process.env.INTERNAL_SERVICE_TOKEN,
   reranker: Reranker | null = null,
+  clipIndex: ClipIndex = new InMemoryClipIndex(),
 ): FastifyInstance {
   const app = Fastify(
     process.env.NODE_ENV === "test"
@@ -164,6 +167,8 @@ export function buildApp(
       return reply.send({ suggestions: candidates.slice(0, limit) });
     }
   });
+
+  registerClipRoutes(app, { clips: clipIndex, embeddings: embeddingProvider, taxonomy: embeddingRepository });
 
   return app;
 }
