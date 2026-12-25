@@ -36,6 +36,25 @@ describe("GET /match/related-expertise", () => {
     expect(res.json()[0].expertiseLevelId).toBe("hs-calculus");
   });
 
+  it("keeps only the same subject, even when another subject at the same grade is closer", async () => {
+    const repo = new InMemoryEmbeddingRepository();
+    await repo.upsert("maths-12", "type-maths", "Mathematics — Higher Secondary (Class 11-12)", [1, 0, 0]);
+    await repo.upsert("english-12", "type-english", "English — Higher Secondary (Class 11-12)", [0.95, 0.05, 0]);
+    await repo.upsert("jee-maths", "type-jee", "JEE Main — Maths", [0.5, 0.5, 0]);
+    await repo.upsert("maths-10", "type-maths", "Mathematics — High School (Class 9-10)", [0.6, 0.4, 0]);
+
+    const app = buildApp(repo);
+    const res = await app.inject({ method: "GET", url: "/match/related-expertise?levelId=maths-12&limit=5" });
+
+    expect(res.json().map((r: { expertiseLevelId: string }) => r.expertiseLevelId)).toEqual(["maths-10", "jee-maths"]);
+  });
+
+  it("returns nothing for a level that was never embedded", async () => {
+    const app = buildApp(new InMemoryEmbeddingRepository());
+    const res = await app.inject({ method: "GET", url: "/match/related-expertise?levelId=nope" });
+    expect(res.json()).toEqual([]);
+  });
+
   it("clamps an out-of-range limit instead of erroring", async () => {
     const repo = new InMemoryEmbeddingRepository();
     await repo.upsert("a", "type", "A", [1, 0]);
