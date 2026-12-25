@@ -3,6 +3,7 @@ import { buildDbPool } from "./db/pool.js";
 import { runMigrations } from "./db/migrate.js";
 import { PostgresEmbeddingRepository } from "./embeddings/postgres-repository.js";
 import { PostgresClipIndex } from "./clips/repository.js";
+import { CachedEmbeddingRepository } from "./embeddings/cached-repository.js";
 import { OpenAICompatibleEmbeddingProvider } from "./embeddings/openai-compatible-provider.js";
 import { FallbackEmbeddingProvider, fallbackEmbeddingsConfigFromEnv } from "./embeddings/fallback-provider.js";
 import { EmbeddingProvider } from "./embeddings/provider.js";
@@ -51,7 +52,7 @@ const dbPool = buildDbPool();
 runMigrations(dbPool)
   .then(() => {
     const app = buildApp(
-      new PostgresEmbeddingRepository(dbPool),
+      new CachedEmbeddingRepository(new PostgresEmbeddingRepository(dbPool)),
       embeddingProvider,
       process.env.INTERNAL_SERVICE_TOKEN,
       reranker,
