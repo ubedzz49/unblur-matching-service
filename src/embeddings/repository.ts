@@ -8,6 +8,8 @@ export interface RelatedExpertise {
 export interface EmbeddingRepository {
   upsert(expertiseLevelId: string, expertiseTypeId: string, label: string, embedding: number[]): Promise<void>;
   findRelated(expertiseLevelId: string, limit: number): Promise<RelatedExpertise[]>;
+  // the stored node itself, or null if it was never embedded
+  getNode(expertiseLevelId: string): Promise<{ expertiseTypeId: string; label: string } | null>;
   // Like findRelated, but the query vector is supplied directly instead of looked up by an
   // existing expertise_level_id -- used for matching a freshly-embedded, not-yet-persisted
   // phrase (e.g. an LLM-inferred topic) against the existing taxonomy.
@@ -47,6 +49,11 @@ export class InMemoryEmbeddingRepository implements EmbeddingRepository {
       }
     }
     return removed;
+  }
+
+  async getNode(expertiseLevelId: string): Promise<{ expertiseTypeId: string; label: string } | null> {
+    const row = this.rows.get(expertiseLevelId);
+    return row ? { expertiseTypeId: row.expertiseTypeId, label: row.label } : null;
   }
 
   async findRelated(expertiseLevelId: string, limit: number): Promise<RelatedExpertise[]> {
