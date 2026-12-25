@@ -26,6 +26,14 @@ export class PostgresEmbeddingRepository implements EmbeddingRepository {
     return result.rowCount ?? 0;
   }
 
+  async getNode(expertiseLevelId: string): Promise<{ expertiseTypeId: string; label: string } | null> {
+    const { rows } = await this.pool.query<{ expertise_type_id: string; label: string }>(
+      "SELECT expertise_type_id, label FROM expertise_embeddings WHERE expertise_level_id = $1",
+      [expertiseLevelId],
+    );
+    return rows[0] ? { expertiseTypeId: rows[0].expertise_type_id, label: rows[0].label } : null;
+  }
+
   async findRelated(expertiseLevelId: string, limit: number): Promise<RelatedExpertise[]> {
     const result = await this.pool.query<{
       expertise_level_id: string;

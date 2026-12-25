@@ -3,6 +3,7 @@ import { logger } from "./logger.js";
 import { EmbeddingRepository, InMemoryEmbeddingRepository } from "./embeddings/repository.js";
 import { EmbeddingProvider, FakeEmbeddingProvider } from "./embeddings/provider.js";
 import { Reranker } from "./rerank/llm-reranker.js";
+import { sameSubject } from "./subjects.js";
 
 interface RelatedExpertiseQuery {
   levelId?: string;
@@ -23,6 +24,9 @@ interface SuggestExpertiseBody {
 
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
+
+// embedding neighbours to look through before keeping only the same subject
+const RELATED_CANDIDATES = 200;
 
 const SUGGEST_DEFAULT_LIMIT = 8;
 const SUGGEST_MAX_LIMIT = 20;
@@ -98,7 +102,10 @@ export function buildApp(
     const requestedLimit = Number(request.query.limit ?? DEFAULT_LIMIT);
     const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), MAX_LIMIT) : DEFAULT_LIMIT;
 
-    const related = await embeddingRepository.findRelated(levelId, limit);
+    // nearest by embedding, then only the same subject (see subjects.ts for why)
+    const target = await embeddingRepository.getNode(levelId);
+    const nearest = target ? await embeddingRepository.findRelated(levelId, RELATED_CANDIDATES) : [];
+    const related = nearest.filter((r) => sameSubject(target!, r)).slice(0, limit);
     request.log.info({ levelId, resultCount: related.length }, "related expertise looked up");
     return reply.send(related);
   });
