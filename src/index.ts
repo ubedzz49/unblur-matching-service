@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { buildDbPool } from "./db/pool.js";
 import { runMigrations } from "./db/migrate.js";
 import { PostgresEmbeddingRepository } from "./embeddings/postgres-repository.js";
+import { PostgresClipIndex } from "./clips/repository.js";
 import { OpenAICompatibleEmbeddingProvider } from "./embeddings/openai-compatible-provider.js";
 import { FallbackEmbeddingProvider, fallbackEmbeddingsConfigFromEnv } from "./embeddings/fallback-provider.js";
 import { EmbeddingProvider } from "./embeddings/provider.js";
@@ -54,6 +55,7 @@ runMigrations(dbPool)
       embeddingProvider,
       process.env.INTERNAL_SERVICE_TOKEN,
       reranker,
+      new PostgresClipIndex(dbPool),
     );
     return app.listen({ port, host: "0.0.0.0" }).then(() => app.log.info({ port }, "matching-service listening"));
   })
