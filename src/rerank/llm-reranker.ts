@@ -1,3 +1,4 @@
+import { Fallback } from "../fallback.js";
 import { RelatedExpertise } from "../embeddings/repository.js";
 
 // Embedding similarity alone matches a student's question to subject labels poorly: a label
@@ -94,4 +95,22 @@ export class OpenAICompatibleReranker implements Reranker {
     if (!content) throw new Error("rerank reply had no message content");
     return parseRerankReply(content, candidates, limit);
   }
+}
+
+// Reranks with the primary model and, if that fails, a fallback one (see ../fallback.ts).
+export class FallbackReranker implements Reranker {
+  constructor(private readonly chain: Fallback<Reranker>) {}
+
+  rerank(question: string, candidates: RelatedExpertise[], limit: number): Promise<RelatedExpertise[]> {
+    return this.chain.run((r) => r.rerank(question, candidates, limit));
+  }
+}
+
+// SUGGEST_RERANK_FALLBACK_MODEL + LLM_FALLBACK_API_URL add a second model for reranking (e.g. a
+// local Ollama), so suggestions keep their quality when the main provider's quota runs out.
+export function fallbackRerankConfigFromEnv(primary: RerankConfig | null, env: NodeJS.ProcessEnv = process.env): RerankConfig | null {
+  const url = env.LLM_FALLBACK_API_URL;
+  const model = env.SUGGEST_RERANK_FALLBACK_MODEL;
+  if (!primary || !url || !model) return null;
+  return { url, model, apiKey: env.LLM_FALLBACK_API_KEY || "none", maxTokens: primary.maxTokens };
 }
